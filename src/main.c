@@ -456,20 +456,27 @@ void vApplicationMallocFailedHook(void) {
 int main() {
     stdio_init_all();
     sleep_ms(2000);
-    setup_led_pins(); // the only setup that can be done before the integrity check, so we can flash the LED if the firmware is tampered with, these are only output pins and cannot be used to compromise the system
 
     // --- STEP 0: SOFTWARE SECURE BOOT INTEGRITY CHECK ---
     if (!verify_firmware_integrity()) {
         printf("[LOCKDOWN] Refusing to boot tampered firmware.\n");
+
+        // Raw hardware register control (doesn't need PWM or setup_led_pins)
+        gpio_init(ALARM_PIN_R);
+        gpio_set_dir(ALARM_PIN_R, GPIO_OUT);
         
         // Fast flashing Red LED to indicate security lockout
         while (1) {
-            setRGB(1); // Red
-            sleep_ms(100);
-            setRGB(0); // Off
-            sleep_ms(100);
+            gpio_put(ALARM_PIN_R, 1); // Red LED ON
+            sleep_ms(450);
+            gpio_put(ALARM_PIN_R, 0); // Red LED OFF
+            sleep_ms(250);
         }
     }
+
+    fflush(stdout);
+    sleep_ms(50); // Allow time for printf to flush before proceeding
+
 
     // --- STEP 1: LOAD PERSISTENT CONFIGURATION ---
     // Reads from the last flash sector, or falls back to secrets.h
@@ -478,14 +485,15 @@ int main() {
     printf("[Main] Initializing hardware pins...\n");
     displayMutex = xSemaphoreCreateMutex();
     lightMutex = xSemaphoreCreateMutex();
-    ALARM_LED_MUTEX = xSemaphoreCreateMutex();
     adcMutex = xSemaphoreCreateMutex();
+    ALARM_LED_MUTEX = xSemaphoreCreateMutex();
     MQTT_MSG_MUTEX = xSemaphoreCreateMutex();
     lcdMutex = xSemaphoreCreateMutex();
     lcdLinesMutex = xSemaphoreCreateMutex();
     tempMutex = xSemaphoreCreateMutex();
 
     setup_display_pins();
+    setup_led_pins();
 
     adc_init(); 
     adc_gpio_init(PHOTO_RES_PIN);
